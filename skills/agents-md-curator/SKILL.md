@@ -1,99 +1,69 @@
 ---
 name: agents-md-curator
 description: >-
-  Audit, curate, and maintain AGENTS.md and GEMINI.md project landmark files.
-  Use when creating, refreshing, trimming, or reorganizing project landmark files,
-  preventing documentation bloat, enforcing strict separation of concerns (keeping
-  plans, kanbans, and todos in their dedicated files), and eliminating volatile,
-  machine-specific paths.
+  Create, update, audit, and trim AGENTS.md and GEMINI.md project landmark files.
+  Use when creating or updating a project's AGENTS.md with low-volatility dev/debug/run
+  guidance, invariants, and working philosophy, or when auditing and trimming a bloated
+  or stale AGENTS.md that is hoarding tasks, roadmaps, or ephemeral state.
 ---
 
-# `agents-md-curator` - Project Landmark & Architecture Curator
+# `agents-md-curator` - Project Landmark Curator
 
-`AGENTS.md` (and `GEMINI.md`) serves as the primary **architectural landmark and anchor point** for incoming AI coding agents and human engineers. It ensures agents do not waste tokens and turns scavenge-searching the codebase at the start of a session.
+`AGENTS.md` (and `GEMINI.md`) is a **low-volatility architectural and operational landmark** for coding agents. It gives an incoming agent everything it needs to develop, debug, and run the project without burning turns exploring the repo from scratch.
 
-However, agents frequently fall into an anti-pattern: **documentation hoarding**—dumping full task backlogs, granular roadmaps, bug logs, and machine-specific local paths into `AGENTS.md`, causing it to rot, drift, and bloat.
+Keep it **short, durable, and high-signal**. It should only change when the project's toolchain, architecture, or core rules change.
 
-This skill defines the strict architectural standards and curation workflow required to keep project landmark documents concise, durable, and reliable.
+See [examples/example_AGENTS.md](examples/example_AGENTS.md) for a reference example of tone and density.
 
 ---
 
-## 1. The Separation of Concerns Hierarchy
+## 1. Content Guidelines (No Hardcoded Template)
 
-Every piece of project knowledge has a designated home. **Never cross-contaminate.**
+Organize the file in whatever structure fits the project naturally. Do **not** force rigid numbered sections or pad short projects.
 
-| Document Type | Designated Home | Should it be in `AGENTS.md`? |
+### What Belongs in `AGENTS.md`
+- **Motivation & Working Philosophy**: What the project is for, design principles, and any special workflow rules the agent should follow.
+- **Dev, Run, Test & Debug Commands**: Exact commands to install, run, test, lint, or debug — using whatever toolchain the project actually uses (`uv`, `venv`, `conda`, `npm`, `cargo`, `go`, native `python`, `make`, etc.). Never assume a specific environment manager.
+- **Key Entry Points & Layout**: High-level map of core directories/modules and their responsibilities (not an exhaustive file listing).
+- **Architectural Invariants & Gotchas**: Non-negotiable contracts, state/threading rules, platform quirks, or sharp edges the agent must not break.
+
+### What Does NOT Belong in `AGENTS.md`
+| Content Type | Designated Home | In `AGENTS.md`? |
 | :--- | :--- | :--- |
-| **System Mission & Principles** | `AGENTS.md` (Section 1) | **YES** (1-2 punchy paragraphs) |
-| **Portable Run Directives** | `AGENTS.md` (Section 2) | **YES** (Generic environment, portable CLI) |
-| **Repository Topology** | `AGENTS.md` (Section 3) | **YES** (Core packages and directory contracts) |
-| **Architectural Invariants** | `AGENTS.md` (Section 4) | **YES** (Contracts, threading, state rules) |
-| **Contribution Recipes** | `AGENTS.md` (Section 5 & 6) | **YES** (Step-by-step modular recipes) |
-| **Active Task Board / WIP** | `kanban.md` | **STRICTLY FORBIDDEN** (Link only) |
-| **Bug History & Root Causes**| `kanban.md` (Spec table) | **STRICTLY FORBIDDEN** (Link only) |
-| **Granular Roadmaps / Plans**| `docs/roadmaps/` or `plans/` | **STRICTLY FORBIDDEN** (Link only) |
-| **Transient Prototype Lists**| `Snippets To Integrate/` | **STRICTLY FORBIDDEN** (Mention folder only) |
-| **Local Machine Paths** | Local terminal / `.env` | **STRICTLY FORBIDDEN** (Violates portability) |
+| **Active Tasks / WIP / Bugs** | `kanban.md` / issue tracker | **No** (link only if needed) |
+| **Granular Roadmaps / Plans** | `docs/roadmaps/` or `plans/` | **No** (link only if needed) |
+| **Ephemeral Status Tags** | Config / runtime registry | **No** (no `[WIP]`, `[Active]`, `[Done]`, `[Sprint 3]`) |
+| **In-Flight Session State** | `.agents/handoff.md` | **No** |
+| **Hardcoded Machine Paths** | Local `.env` / shell | **Avoid** (prefer relative paths or env vars) |
 
 ---
 
-## 2. Invariants for `AGENTS.md`
+## 2. Length & Volatility Rules
 
-When writing, reviewing, or editing `AGENTS.md`, enforce the following **Iron Invariants**:
-
-### Invariant 1: Maximum Length & Focus
-- Keep the document between **150 and 250 lines** (hard ceiling of 300 lines).
-- If `AGENTS.md` exceeds 300 lines, identify which sections are task lists, scratch plans, or verbatim code copies, and relocate them to their proper files.
-
-### Invariant 2: Zero Volatility (No Machine-Specific Paths)
-- **Never** include absolute paths containing usernames or local home directories (e.g., `C:\Users\<user>\...` or `/home/<user>/...`).
-- Always use workspace-relative paths or generic environment variables (e.g., `<conda_env_path>/python`).
-- Use standard, portable CLI commands that work across shells:
-  ```bash
-  conda activate <env_name>
-  python path/to/main.py
-  python -m unittest discover tests
-  ```
-
-### Invariant 3: Zero Ephemeral Status Tags
-- **Never** annotate directories or components in `AGENTS.md` with volatile status tags like `[Active]`, `[WIP]`, `[Done]`, or `[Sprint 3]`.
-- If the project uses a configuration curtain (e.g. `plugins_config.json`) or dynamic registry, explicitly point to that config file as the runtime single source of truth.
-
-### Invariant 4: Preserve Critical Architectural Contracts
-- An anchor document must clearly define the invariants that agents **must not break** (e.g., state immutability, thread safety, rendering fallbacks, color palette tokens).
-- Code examples in `AGENTS.md` must be abstract contracts and interfaces, not 200-line concrete implementations.
+- **No minimum length**: A 40–80 line `AGENTS.md` is ideal for small or straightforward projects. Never pad to hit a line count.
+- **Maximum ceiling**: Keep under **250–300 lines** so it stays comfortable for agent context parsing. If it approaches 300 lines, trim or move detailed specs to linked docs.
+- **No volatile directory dumps**: Describe architectural boundaries rather than auto-generating full file trees that rot on every commit.
 
 ---
 
-## 3. Step-by-Step Curation Workflow
+## 3. Modes of Operation
 
-Follow this procedure whenever auditing, refreshing, or creating `AGENTS.md`:
+### Mode A: Create / Update (Primary)
+Use when initializing a new `AGENTS.md` or updating it after an architectural or toolchain change.
 
-### Step 1: Audit for Bloat & Violations
-Run an inspection check over `AGENTS.md` looking for:
-1. **Absolute paths**: Search for `C:\Users\`, `/home/`, or machine-specific disk labels.
-2. **Task lists & todos**: Search for `- [ ]`, `TODO`, `WIP`, or bug tracking notes.
-3. **Status annotations**: Search for `[Active]`, `[WIP]`, or `[Deprecated]` in directory trees.
-4. **Transient filenames**: Check if individual scratch files or temporary prototypes are enumerated.
+1. **Inspect the repo first**: Detect the actual language, package/env manager (`pyproject.toml`, `uv.lock`, `package.json`, `Cargo.toml`, `Makefile`, etc.), test runner, and entry points.
+2. **Capture only durable signal**: Write concise guidance covering how to develop/run/test/debug, key entry points, invariants, and any project-specific rules or philosophy.
+3. **Keep it lean**: Stop once the agent has what it needs. Omit sections that don't apply.
+4. **Verify commands**: Ensure run/test commands match what the project actually uses.
 
-### Step 2: Extract & Relocate
-- **If task lists or bugs are found**: Move them into `kanban.md` following standard Kanban conventions.
-- **If long algorithmic roadmaps are found**: Move them into a dedicated planning document (e.g., `docs/roadmaps/` or `plans/`) and add a one-line markdown link in `AGENTS.md`.
-- **If temporary prototype scripts are listed**: Summarize the parent staging directory (e.g. `Snippets To Integrate/ - Staging area for reference scripts`) and remove transient individual file listings.
+### Mode B: Audit / Trim (Cleanup)
+Use when an existing `AGENTS.md` has grown bloated (>250–300 lines), stale, or cluttered with volatile state.
 
-### Step 3: Standardize Portable Execution Directives
-Ensure Section 2 specifies:
-- The target environment name (e.g., `pylearn`).
-- The shell activation command (`conda activate <env>` or `source <env>/bin/activate`).
-- Portable execution commands for application launch and automated test suites.
-- Explicit note on headless requirements (e.g. `QT_QPA_PLATFORM=offscreen` if using Qt).
-
-### Step 4: Verify Topology & Invariants
-Ensure the repository tree in Section 3 reflects the **architectural package contracts** (e.g. showing `state.py`, `solver.py`, `canvas.py`, `plugin.py` for a plugin architecture) rather than an exhaustive list of every transient file.
-
-### Step 5: Verification Check
-Before concluding, verify:
-- [ ] Line count is within ~150–250 lines.
-- [ ] No personal machine paths exist.
-- [ ] All file links use valid relative paths or standard markdown format.
-- [ ] Automated tests and application launch commands are portable and tested.
+1. **Scan for violations**:
+   - Line count exceeding ~250–300 lines.
+   - Task lists (`- [ ]`, `TODO`, `WIP`), bug logs, or multi-step roadmaps.
+   - Ephemeral status annotations (`[Active]`, `[WIP]`, `[Deprecated]`).
+   - Hardcoded personal paths (`C:\Users\...`, `/home/...`) or outdated commands.
+   - Long verbatim code blocks that belong in source files.
+2. **Relocate, don't silently delete**: Move active tasks/bugs to `kanban.md` and long plans to `docs/roadmaps/` or `plans/`, leaving a one-line link if helpful.
+3. **Tighten & verify**: Compress verbose prose into crisp bullets/commands, verify relative links, and confirm line count is comfortably under the ceiling.

@@ -63,7 +63,7 @@ ideas/                     # Unscoped feature musings
 *.tmp
 *.bak
 
-# --- Agent Steering Documents (When Local Only) ---
+# --- Agent Steering Documents (Ignored by Default) ---
 AGENTS.md
 GEMINI.md
 
@@ -88,6 +88,7 @@ tests/.cache/
 * **Automated Unit Tests (`tests/test_*.py`)**: **Keep in Git.** Unit tests are regression assets that protect the codebase across machines, branches, and CI pipelines.
 * **Modular Task Specifications (`tasks/`)**: **Keep in Git.** Scoped task specifications are version-controlled and transition atomically with the code they define (Code + Test + `tasks/TKT-xx.md` = 1 Commit). Ensure zero personal machine paths exist.
 * **Public Landmark Docs (`README.md`, `kanban.md`)**: **Keep in Git.** Public specification and active visual board.
+* **Agent Steering Docs (`AGENTS.md`, `GEMINI.md`)**: **`.gitignore` by default.** Keep local unless a repository explicitly opts in to tracking them as shared team rules.
 * **Private Internal Landmarks (`internal/`)**: **Keep out of Git.** Private specs, brainstorm files, and handoffs remain in `internal/`.
 * **Test Logs & Caches (`__pycache__`, `.pytest_cache`)**: **Keep out of Git.** Always gitignore runtime test artifacts.
 

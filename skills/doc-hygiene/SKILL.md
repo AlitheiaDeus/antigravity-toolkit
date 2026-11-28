@@ -3,7 +3,7 @@ name: doc-hygiene
 description: >-
   Maintain project documentation integrity, scan and update in-place directory trees between markers
   (ASCII or Mermaid treeView-beta), verify relative markdown links, and validate edit targets before modifying files.
-  Use when generating or updating repository structure trees in README.md or AGENTS.md,
+  Use when generating or updating repository structure trees in markdown files containing `<!-- TREE_START -->` markers,
   checking for broken doc links, or verifying unique string matches before editing.
 ---
 
@@ -16,7 +16,7 @@ This skill equips the agent with automated documentation hygiene tools. It keeps
 ## 1. When to Use
 
 Reach for `doc-hygiene` when:
-1. **Generating or Refreshing Repository Trees**: Update directory structures in `README.md`, `AGENTS.md`, or architecture documents.
+1. **Generating or Refreshing Repository Trees**: Update directory structures in any markdown file that already contains `<!-- TREE_START -->` / `<!-- TREE_END -->` markers (do not inject trees into files that don't opt in with markers).
 2. **Interactive Visual Trees**: Render directory trees using native Mermaid `treeView-beta` syntax.
 3. **Auditing Relative Links**: Check `tasks/`, `docs/`, and `README.md` for broken relative file links before milestone releases.
 4. **Pre-Flight Edit Verification**: Verify that a multi-line code snippet exists and is unique before calling `edit_file`.
@@ -69,7 +69,7 @@ python "$HOME/.gemini/config/skills/doc-hygiene/scripts/doc_ctl.py" verify path/
 
 ## 3. In-Place Marker Syntax
 
-Place these HTML comment markers in your documentation (e.g. in `README.md` or `AGENTS.md`). The tool replaces only the content between the markers, leaving all surrounding text untouched:
+Place these HTML comment markers in any markdown file where you want an auto-generated tree (e.g. `README.md` or an architecture doc). The tool replaces only the content between the markers, leaving all surrounding text untouched:
 
 ```markdown
 ## Repository Structure
