@@ -2,8 +2,9 @@
 name: roadmap-studio
 description: >-
   Interactive 4-tab Kanban, Wardley Value Chain, Cynefin, and Kano studio backed by a per-repo .roadmap/ workspace.
-  Use when initializing or cloning a project's taskboard into .roadmap/, managing tickets via CLI,
-  or launching the localhost drag-and-drop ChromaForge studio (open.ps1 / serve).
+  Use when initializing or cloning a project's taskboard into .roadmap/, creating, triaging, prioritizing, or updating
+  task cards and dependencies, checking what to work on next, moving tickets through todo/in_progress/completed,
+  classifying work with Wardley/Cynefin/Kano, or launching the localhost drag-and-drop ChromaForge studio (open.ps1 / serve).
 ---
 
 # `roadmap-studio` — Unified Kanban + Wardley + Cynefin + Kano Studio
@@ -45,11 +46,14 @@ description: >-
    - Every ticket (both a group container like `PLN-01` and its children like `TKT-01`) has its own card entry in `board.json`.
    - Grouping is driven purely by folder structure (`tasks/<GROUP>/<ID>.md`, with container at `tasks/<GROUP>/<GROUP>.md`); use `add --group <GROUP>` to group a new ticket.
    - `move` and `archive` operate **individually per ticket** — archive completed children incrementally without closing the parent container.
-5. **5-Level Priorities & Optional Assignee**:
-   - Use `Very High`, `High`, `Medium` (default), `Low`, or `Very Low`.
-   - Use `--assignee agent|user|review` (optional; omit or `unassigned` for none) to color the left edge strip.
-6. **Self-Contained Specs (Fresh-Session / Low-Reasoning Ready)**:
-   - When writing or scoping `tasks/<ID>.md` (or `tasks/<GROUP>/<ID>.md`), make it **execution-ready** for a fresh session or low-reasoning model: include exact target file paths, function/class names, key edge cases, and the exact verification/test command(s) to run.
+5. **Explicit Triage & Classification (Do Not Rely on Auto-Classification)**:
+   - Run `list <root>` before `add` to check existing cards for overlaps or prerequisites, and wire `--deps <ID1>,<ID2>` whenever a card depends on existing work.
+   - Always pass explicit flags on `add`: `--priority`, `--assignee` (`agent|user|review|unassigned`), `--cynefin`, `--kano`, `--wardley`, and `--visibility`. Do not omit them and rely on title-keyword heuristics.
+   - Differentiate **what the user needs done** (`todo`, `kano: must-be` or `performance`) from **proactive project-beneficial ideas** (`backlog` or `reported`, `kano: delighter` or `performance`).
+   - See [references/classification-guide.md](references/classification-guide.md) for the full rubric.
+6. **Detailed, Fresh-Session-Ready Task Specs (`--with-spec`)**:
+   - Pass `--with-spec` on `add` and populate `tasks/<ID>.md` (or `tasks/<GROUP>/<ID>.md`) so a fresh session with zero prior chat context can execute it cleanly: state the goal/why, exact target file paths and symbols, key edge cases/constraints, and exact verification/test command(s).
+   - Avoid rigid boilerplate headings if unnecessary, but never leave vague one-liners. See [examples/kitted-task-spec.md](examples/kitted-task-spec.md).
 
 ---
 
@@ -91,9 +95,10 @@ python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py
 python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" next-id . TKT --count 5 --json
 python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" locate . TKT-01
 python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" cat . TKT-01
-python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" add . --prefix TKT --title "Add feature" --column todo --priority "Very High" --group PLN-01 --with-spec
-python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" add . --id TKT-01 --title "Add feature" --column todo --with-spec
-python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" move . TKT-01 in_progress
+python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" add . --prefix TKT --title "Add feature" --column todo --priority "Very High" --assignee agent --cynefin complicated --kano must-be --wardley custom --visibility 4 --deps TKT-01 --group PLN-01 --with-spec
+python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" update . TKT-01 --kano performance --wardley product --add-deps TKT-00
+python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" move . TKT-01 in_progress --assignee agent
+python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" move . TKT-01 completed --assignee review
 python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" archive . TKT-01 --milestone "v1.0"
 python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" shelve . PLN-02 --reason "Dropped in favor of simpler design"
 python "$HOME/.gemini/config/skills/roadmap-studio/scripts/roadmap_studio_ctl.py" consolidate . --milestone "v1.0" --ids TKT-01,FIX-02

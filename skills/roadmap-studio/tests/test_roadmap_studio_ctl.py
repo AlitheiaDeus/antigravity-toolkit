@@ -137,9 +137,11 @@ class TestRoadmapStudioCtl(unittest.TestCase):
                 sys.stdin = old_stdin
             self.assertEqual(rc, 0)
 
-            # WIP=1 warns when moving 2nd card into in_progress, without blocking
-            rc_warn = rs.main(["move", str(root), "FEAT-02", "in_progress"])
-            self.assertEqual(rc_warn, 0)
+            # WIP=1 blocks when moving 2nd card into in_progress unless --force is passed
+            rc_block = rs.main(["move", str(root), "FEAT-02", "in_progress"])
+            self.assertEqual(rc_block, 1)
+            rc_force = rs.main(["move", str(root), "FEAT-02", "in_progress", "--force"])
+            self.assertEqual(rc_force, 0)
 
             # Add + validate + archive + export-static
             self.assertEqual(rs.main(["add", str(root), "--id", "TKT-03", "--title", "Extra", "--with-spec"]), 0)
@@ -488,10 +490,10 @@ class TestRoadmapStudioCtl(unittest.TestCase):
             self.assertEqual(rs.main(["add", str(root), "--id", "TKT-02", "--title", "Two", "--column", "todo", "--with-spec"]), 0)
             self.assertEqual(rs.main(["add", str(root), "--id", "TKT-03", "--title", "Three", "--column", "backlog", "--with-spec"]), 0)
 
-            # Bulk move from different columns to in_progress emits WIP warning but succeeds
+            # Bulk move from different columns to in_progress with --force emits WIP warning and succeeds
             buf = io.StringIO()
             with redirect_stdout(buf):
-                rc = rs.main(["move", str(root), "TKT-01", "TKT-02", "in_progress"])
+                rc = rs.main(["move", str(root), "TKT-01", "TKT-02", "in_progress", "--force"])
             self.assertEqual(rc, 0)
             self.assertIn("[WARN]", buf.getvalue())
 
@@ -562,6 +564,85 @@ class TestRoadmapStudioCtl(unittest.TestCase):
                 httpd.shutdown()
                 srv_thread.join(timeout=3.0)
                 httpd.server_close()
+
+
+    def test_cmd_move_wip_enforcement_and_assignee(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(rs.cmd_init(root), 0)
+            self.assertEqual(rs.cmd_add(root, "TKT-01", "First", column="in_progress", assignee="agent"), 0)
+            self.assertEqual(rs.cmd_add(root, "TKT-02", "Second", column="todo"), 0)
+
+            # Second in_progress move is blocked by wip_limit=1 unless force=True
+            self.assertEqual(rs.cmd_move(root, "TKT-02", "in_progress"), 1)
+            cards = {c["id"]: c for c in rs.load_board(root, enrich=False)["cards"]}
+            self.assertEqual(cards["TKT-02"]["column"], "todo")
+
+            # Force move with --assignee updates both column and assignee
+            self.assertEqual(rs.cmd_move(root, "TKT-02", "in_progress", force=True, assignee="user"), 0)
+            cards = {c["id"]: c for c in rs.load_board(root, enrich=False)["cards"]}
+            self.assertEqual(cards["TKT-02"]["column"], "in_progress")
+            self.assertEqual(cards["TKT-02"].get("assignee"), "user")
+
+            # Moving with assignee="unassigned" clears assignee
+            self.assertEqual(rs.cmd_move(root, "TKT-02", "completed", assignee="unassigned"), 0)
+            cards = {c["id"]: c for c in rs.load_board(root, enrich=False)["cards"]}
+            self.assertEqual(cards["TKT-02"]["column"], "completed")
+            self.assertNotIn("assignee", cards["TKT-02"])
+
+    def test_add_deps_classified_by_and_cmd_update(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(rs.cmd_init(root), 0)
+
+            # Omitting classification flags warns and marks classified_by="auto"
+            buf_auto = io.StringIO()
+            with redirect_stdout(buf_auto):
+                rc1 = rs.main(["add", str(root), "--id", "TKT-01", "--title", "Base work"])
+            self.assertEqual(rc1, 0)
+            self.assertIn("[WARN] Auto-classified", buf_auto.getvalue())
+            cards = {c["id"]: c for c in rs.load_board(root, enrich=False)["cards"]}
+            self.assertEqual(cards["TKT-01"].get("classified_by"), "auto")
+
+            # Providing all classification flags + --deps skips warning and marks classified_by="agent"
+            buf_agent = io.StringIO()
+            with redirect_stdout(buf_agent):
+                rc2 = rs.main([
+                    "add", str(root), "--id", "TKT-02", "--title", "Follow-up",
+                    "--cynefin", "complicated", "--kano", "must-be",
+                    "--wardley", "product", "--visibility", "4",
+                    "--assignee", "agent", "--deps", "TKT-01",
+                ])
+            self.assertEqual(rc2, 0)
+            self.assertNotIn("[WARN]", buf_agent.getvalue())
+            cards = {c["id"]: c for c in rs.load_board(root, enrich=False)["cards"]}
+            self.assertEqual(cards["TKT-02"].get("classified_by"), "agent")
+            self.assertEqual(cards["TKT-02"].get("dependencies"), ["TKT-01"])
+
+            # update command updates classifications, assignee, and deps
+            rc3 = rs.main([
+                "update", str(root), "TKT-01",
+                "--cynefin", "clear", "--kano", "performance",
+                "--wardley", "commodity", "--visibility", "2",
+                "--priority", "High", "--assignee", "review",
+                "--add-deps", "TKT-02",
+            ])
+            self.assertEqual(rc3, 0)
+            cards = {c["id"]: c for c in rs.load_board(root, enrich=False)["cards"]}
+            t1 = cards["TKT-01"]
+            self.assertEqual(t1["cynefin"], "clear")
+            self.assertEqual(t1["kano"], "performance")
+            self.assertEqual(t1["wardley"], "commodity")
+            self.assertEqual(t1["visibility"], 2)
+            self.assertEqual(t1["priority"], "High")
+            self.assertEqual(t1["assignee"], "review")
+            self.assertEqual(t1["classified_by"], "agent")
+            self.assertEqual(t1["dependencies"], ["TKT-02"])
+
+            # --remove-deps removes dependency cleanly
+            self.assertEqual(rs.main(["update", str(root), "TKT-01", "--remove-deps", "TKT-02"]), 0)
+            cards = {c["id"]: c for c in rs.load_board(root, enrich=False)["cards"]}
+            self.assertEqual(cards["TKT-01"]["dependencies"], [])
 
 
 if __name__ == "__main__":

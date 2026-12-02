@@ -401,6 +401,9 @@ def _normalize_card(raw: Dict[str, Any], valid_cols: set) -> Dict[str, Any]:
     assignee = _normalize_assignee(raw.get("assignee") or raw.get("owner"))
     if assignee:
         card_out["assignee"] = assignee
+    classified_by = str(raw.get("classified_by") or "").strip().lower()
+    if classified_by in ("agent", "auto"):
+        card_out["classified_by"] = classified_by
     for coord_key in ("wardley_x", "wardley_y", "kano_x", "kano_y"):
         coord_val = _normalize_unit_coord(raw.get(coord_key))
         if coord_val is not None:
@@ -541,6 +544,9 @@ def _strip_derived_fields(board: Dict[str, Any]) -> Dict[str, Any]:
         assignee = _normalize_assignee(c.get("assignee"))
         if assignee:
             item["assignee"] = assignee
+        classified_by = str(c.get("classified_by") or "").strip().lower()
+        if classified_by in ("agent", "auto"):
+            item["classified_by"] = classified_by
         for coord_key in ("wardley_x", "wardley_y", "kano_x", "kano_y"):
             coord_val = _normalize_unit_coord(c.get(coord_key))
             if coord_val is not None:
@@ -1066,11 +1072,27 @@ def cmd_next_id(
     return 0
 
 
+def _parse_deps_arg(raw_deps: Optional[Any]) -> List[str]:
+    if not raw_deps:
+        return []
+    items = [raw_deps] if isinstance(raw_deps, str) else list(raw_deps)
+    out: List[str] = []
+    for item in items:
+        for part in str(item).split(","):
+            cleaned = part.strip()
+            if cleaned:
+                cid = _sanitize_card_id(cleaned)
+                if cid not in out:
+                    out.append(cid)
+    return out
+
+
 def cmd_add(root: Path, card_id: Optional[str], title: str, column: str = "todo", priority: str = "Medium",
             cynefin: Optional[str] = None, kano: Optional[str] = None,
             wardley: Optional[str] = None, visibility: Optional[int] = None,
             with_spec: bool = False, prefix: Optional[str] = None,
-            group: Optional[str] = None, assignee: Optional[str] = None) -> int:
+            group: Optional[str] = None, assignee: Optional[str] = None,
+            deps: Optional[Any] = None) -> int:
     if bool(card_id) == bool(prefix):
         print("[ERROR] Specify either --id or --prefix (not both).", file=sys.stderr)
         return 1
@@ -1080,6 +1102,16 @@ def cmd_add(root: Path, card_id: Optional[str], title: str, column: str = "todo"
         except (FileNotFoundError, ValueError) as exc:
             print(f"[ERROR] {exc}", file=sys.stderr)
             return 1
+
+    missing_cls: List[str] = []
+    if cynefin is None:
+        missing_cls.append("cynefin")
+    if kano is None:
+        missing_cls.append("kano")
+    if wardley is None:
+        missing_cls.append("wardley")
+    if visibility is None:
+        missing_cls.append("visibility")
 
     board = load_board(root, enrich=False)
     valid_cols = {c["id"] for c in board["columns"]}
@@ -1092,7 +1124,11 @@ def cmd_add(root: Path, card_id: Optional[str], title: str, column: str = "todo"
         "kano": kano,
         "wardley": wardley,
         "visibility": visibility,
+        "classified_by": "auto" if missing_cls else "agent",
     }
+    parsed_deps = _parse_deps_arg(deps)
+    if parsed_deps:
+        norm_payload["dependencies"] = parsed_deps
     if group:
         norm_payload["group"] = group
     if assignee:
@@ -1121,7 +1157,79 @@ def cmd_add(root: Path, card_id: Optional[str], title: str, column: str = "todo"
         if not sp.exists():
             sp.write_text(SPEC_TEMPLATE.format(card_id=norm["id"], title=norm["title"]), encoding="utf-8")
     save_board(root, board)
+    if missing_cls:
+        print(f"[WARN] Auto-classified {', '.join(missing_cls)} for {norm['id']}; pass explicit flags to avoid heuristic defaults.")
     print(f"[OK] Added {norm['id']} -> {norm['column']}")
+    return 0
+
+
+def cmd_update(
+    root: Path,
+    card_id: str,
+    title: Optional[str] = None,
+    priority: Optional[str] = None,
+    assignee: Optional[str] = None,
+    cynefin: Optional[str] = None,
+    kano: Optional[str] = None,
+    wardley: Optional[str] = None,
+    visibility: Optional[int] = None,
+    deps: Optional[Any] = None,
+    add_deps: Optional[Any] = None,
+    remove_deps: Optional[Any] = None,
+) -> int:
+    cid = _sanitize_card_id(card_id)
+    board = load_board(root, enrich=False)
+    target: Optional[Dict[str, Any]] = None
+    for card in board.get("cards", []):
+        if _sanitize_card_id(str(card.get("id", ""))) == cid:
+            target = card
+            break
+    if target is None:
+        print(f"[ERROR] Card {cid} not found.", file=sys.stderr)
+        return 1
+
+    if title is not None:
+        target["title"] = str(title).strip() or target["title"]
+    if priority is not None:
+        target["priority"] = _normalize_priority(priority)
+    if assignee is not None:
+        norm_assignee = _normalize_assignee(assignee)
+        if norm_assignee:
+            target["assignee"] = norm_assignee
+        else:
+            target.pop("assignee", None)
+    cls_touched = False
+    if cynefin is not None and cynefin.lower() in CYNEFIN_DOMAINS:
+        target["cynefin"] = cynefin.lower()
+        cls_touched = True
+    if kano is not None:
+        norm_kano = _normalize_kano(kano)
+        if norm_kano:
+            target["kano"] = norm_kano
+            cls_touched = True
+    if wardley is not None and wardley.lower() in WARDLEY_STAGES:
+        target["wardley"] = wardley.lower()
+        cls_touched = True
+    if visibility is not None and 1 <= int(visibility) <= 5:
+        target["visibility"] = int(visibility)
+        cls_touched = True
+    if cls_touched:
+        target["classified_by"] = "agent"
+
+    if deps is not None:
+        target["dependencies"] = [d for d in _parse_deps_arg(deps) if d != cid]
+    if add_deps is not None:
+        existing = list(target.get("dependencies") or [])
+        for d in _parse_deps_arg(add_deps):
+            if d != cid and d not in existing:
+                existing.append(d)
+        target["dependencies"] = existing
+    if remove_deps is not None:
+        to_remove = set(_parse_deps_arg(remove_deps))
+        target["dependencies"] = [d for d in (target.get("dependencies") or []) if d not in to_remove]
+
+    save_board(root, board)
+    print(f"[OK] Updated {cid}")
     return 0
 
 
@@ -1187,14 +1295,29 @@ def move_card_in_board(
     return board, wip_msg
 
 
-def cmd_move(root: Path, card_ids: Any, target_col: str, force: bool = False) -> int:
+def cmd_move(
+    root: Path,
+    card_ids: Any,
+    target_col: str,
+    force: bool = False,
+    assignee: Optional[str] = None,
+) -> int:
     raw_ids = [card_ids] if isinstance(card_ids, str) else list(card_ids)
     board = load_board(root, enrich=False)
     try:
-        updated, wip_msg = move_card_in_board(board, raw_ids, target_col, enforce_wip=False)
+        updated, wip_msg = move_card_in_board(board, raw_ids, target_col, enforce_wip=(not force))
     except (ValueError, KeyError, RuntimeError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1
+    if assignee is not None:
+        norm_assignee = _normalize_assignee(assignee)
+        moved_set = {_sanitize_card_id(cid) for cid in raw_ids}
+        for card in updated.get("cards", []):
+            if _sanitize_card_id(str(card.get("id", ""))) in moved_set:
+                if norm_assignee:
+                    card["assignee"] = norm_assignee
+                else:
+                    card.pop("assignee", None)
     save_board(root, updated)
     if wip_msg:
         print(f"[WARN] {wip_msg} Keep WIP minimal.")
@@ -1986,7 +2109,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("--kano", choices=KANO_VALUES, default=None)
     p_add.add_argument("--wardley", choices=WARDLEY_STAGES, default=None)
     p_add.add_argument("--visibility", type=int, choices=[1, 2, 3, 4, 5], default=None)
+    p_add.add_argument("--deps", default=None, help="Comma-separated dependency card IDs (e.g. TKT-01,FIX-02)")
     p_add.add_argument("--with-spec", action="store_true", help="Scaffold tasks/<ID>.md")
+
+    p_upd = sub.add_parser("update", help="Update classifications, metadata, or dependencies on an existing card")
+    p_upd.add_argument("root", nargs="?", default=".", help="Repository root")
+    p_upd.add_argument("card_id", help="Ticket ID")
+    p_upd.add_argument("--title", default=None, help="Updated card title")
+    p_upd.add_argument("--priority", default=None, help="Priority (Very High, High, Medium, Low, Very Low)")
+    p_upd.add_argument("--assignee", default=None, help="Executor/assignee (agent, user, review, or unassigned to clear)")
+    p_upd.add_argument("--cynefin", choices=CYNEFIN_DOMAINS, default=None)
+    p_upd.add_argument("--kano", choices=KANO_VALUES, default=None)
+    p_upd.add_argument("--wardley", choices=WARDLEY_STAGES, default=None)
+    p_upd.add_argument("--visibility", type=int, choices=[1, 2, 3, 4, 5], default=None)
+    p_upd.add_argument("--deps", default=None, help="Replace dependencies with comma-separated card IDs (empty string clears)")
+    p_upd.add_argument("--add-deps", default=None, help="Add comma-separated dependency card IDs")
+    p_upd.add_argument("--remove-deps", default=None, help="Remove comma-separated dependency card IDs")
 
     p_nxt = sub.add_parser("next-id", help="Find next free ticket ID(s) for a prefix across active and archived cards")
     p_nxt.add_argument("root", nargs="?", default=".", help="Repository root")
@@ -1996,11 +2134,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_nxt.add_argument("--width", type=int, default=None, help="Zero-padding width (default: auto-detected, min 2)")
     p_nxt.add_argument("--json", action="store_true", help="Emit JSON with latest index and counts")
 
-    p_mov = sub.add_parser("move", help="Move one or more cards to another column (warns if WIP limit exceeded)")
+    p_mov = sub.add_parser("move", help="Move one or more cards to another column (enforces WIP limit unless --force)")
     p_mov.add_argument("root", nargs="?", default=".", help="Repository root")
     p_mov.add_argument("card_ids", nargs="+", help="Ticket ID(s)")
     p_mov.add_argument("column", help="Target column ID")
-    p_mov.add_argument("--force", action="store_true", help="Accepted for backwards compatibility (WIP limit warns instead of blocking)")
+    p_mov.add_argument("--force", action="store_true", help="Bypass WIP limit enforcement")
+    p_mov.add_argument("--assignee", default=None, help="Optional executor/assignee to set (e.g. agent, user, review, or unassigned to clear)")
 
     p_arc = sub.add_parser("archive", help="Archive one or more cards and move their specs to tasks/archived/")
     p_arc.add_argument("root", nargs="?", default=".", help="Repository root")
@@ -2060,7 +2199,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             root, args.id, args.title, column=args.column, priority=args.priority,
             cynefin=args.cynefin, kano=args.kano, wardley=args.wardley,
             visibility=args.visibility, with_spec=args.with_spec, prefix=args.prefix,
-            group=args.group, assignee=args.assignee,
+            group=args.group, assignee=args.assignee, deps=args.deps,
+        )
+    if args.command == "update":
+        return cmd_update(
+            root, args.card_id, title=args.title, priority=args.priority,
+            assignee=args.assignee, cynefin=args.cynefin, kano=args.kano,
+            wardley=args.wardley, visibility=args.visibility, deps=args.deps,
+            add_deps=args.add_deps, remove_deps=args.remove_deps,
         )
     if args.command == "next-id":
         return cmd_next_id(
@@ -2068,7 +2214,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             width=args.width, as_json=args.json,
         )
     if args.command == "move":
-        return cmd_move(root, args.card_ids, args.column, force=args.force)
+        return cmd_move(root, args.card_ids, args.column, force=args.force, assignee=args.assignee)
     if args.command == "archive":
         return cmd_archive(root, args.card_ids, milestone=args.milestone)
     if args.command == "shelve":
