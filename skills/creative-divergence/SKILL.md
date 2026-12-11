@@ -75,6 +75,8 @@ python "$HOME/.gemini/config/skills/creative-divergence/scripts/attractor_gauge.
 ```
 
 > [!NOTE]
+> **CSS `clip-path` & Angled Borders**: Never apply CSS `border` or `box-shadow: inset` directly onto an element with `clip-path` (the clip slices off diagonal chamfer/notch borders). Use `geometry_gen.py`'s `clip_path` + `clip_path_inner` on a 2-layer `.frame { padding: border; background: border-color; clip-path: ... } > .surface { clip-path: inner }` wrapper (or an SVG polygon stroke).
+>
 > **`concept_walker.py` Network Modes**:
 > - `--mode auto` (default) attempts a fast 2-hop live API walk and seamlessly falls back to the rolling cache + bundled `resources/bootstrap_spool.jsonl` when offline or inside a network-restricted sandbox.
 > - `--mode harvest --count 20` requires outbound network access (`BypassSandbox: true` in Antigravity) to refresh the local cache spool across Wikipedia, Wiktionary, Met Museum, OpenLibrary, and GBIF.

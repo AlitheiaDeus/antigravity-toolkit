@@ -28,6 +28,8 @@ Parametric silhouette equations, CSS `clip-path` geometry, and layout intervals.
 
 **Contour families**: `superellipse`, `harmonic_wave`, `chamfer_slab`, `notched_housing`, `deckled_perimeter`, `stepped_ledge`.
 
+> **Aspect-Invariant Cuts & Unclipped Borders**: Architectural cuts (`chamfer_slab`, `notched_housing`, `stepped_ledge`) emit pixel-anchored `calc(100% - Npx)` polygons (`clip_path`, `clip_path_compact`, `clip_path_inner`) so 45° corners stay uniform across wide bars, square cells, and tall panels. Never put CSS `border` or `box-shadow: inset` directly on a `clip-path` element (which slices off the diagonal corner borders); use a 2-layer `.frame { padding: var(--border-w); background: var(--border-color); clip-path: var(--clip); } > .surface { clip-path: var(--clip-inner); }` wrapper or SVG `<polygon vector-effect="non-scaling-stroke">`.
+
 ---
 
 ## 3. `material_gen.py`

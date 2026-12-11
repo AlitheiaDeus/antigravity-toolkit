@@ -97,27 +97,42 @@ def _build_harmonic_wave(
     return _pts_to_clip_path(pts)
 
 
-def _build_chamfer_slab(amt: float) -> str:
-    cx = clamp(amt, 0.010, 0.075)
-    cy = clamp(cx * 1.15, 0.010, 0.090)
-    return _pts_to_clip_path([
-        (cx, 0.0), (1.0 - cx, 0.0), (1.0, cy), (1.0, 1.0 - cy),
-        (1.0 - cx, 1.0), (cx, 1.0), (0.0, 1.0 - cy), (0.0, cy),
-    ])
+def _build_chamfer_slab_px(chamfer_px: float, mask: Sequence[bool]) -> str:
+    c = round(clamp(chamfer_px, 3.0, 28.0), 1)
+    # Order clockwise from top-left using fixed px cuts so 45-deg corners never stretch with aspect ratio
+    cw_pts: List[str] = []
+    if mask[0]:
+        cw_pts.append(f"{c}px 0px")
+    else:
+        cw_pts.append("0px 0px")
+    if mask[1]:
+        cw_pts.extend([f"calc(100% - {c}px) 0px", f"100% {c}px"])
+    else:
+        cw_pts.append("100% 0px")
+    if mask[2]:
+        cw_pts.extend([f"100% calc(100% - {c}px)", f"calc(100% - {c}px) 100%"])
+    else:
+        cw_pts.append("100% 100%")
+    if mask[3]:
+        cw_pts.extend([f"{c}px 100%", f"0px calc(100% - {c}px)"])
+    else:
+        cw_pts.append("0px 100%")
+    if mask[0]:
+        cw_pts.append(f"0px {c}px")
+    return f"polygon({', '.join(cw_pts)})"
 
 
-def _build_notched_housing(amt: float, flip: bool) -> str:
-    c = clamp(amt * 1.15, 0.012, 0.085)
-    cy = clamp(c * 1.25, 0.014, 0.10)
+def _build_notched_housing_px(notch_px: float, flip: bool) -> str:
+    c = round(clamp(notch_px, 4.0, 32.0), 1)
     if not flip:
-        return _pts_to_clip_path([
-            (0.0, 0.0), (1.0 - c, 0.0), (1.0, cy),
-            (1.0, 1.0), (c, 1.0), (0.0, 1.0 - cy),
-        ])
-    return _pts_to_clip_path([
-        (c, 0.0), (1.0, 0.0), (1.0, 1.0 - cy),
-        (1.0 - c, 1.0), (0.0, 1.0), (0.0, cy),
-    ])
+        return (
+            f"polygon(0px 0px, calc(100% - {c}px) 0px, 100% {c}px, "
+            f"100% 100%, {c}px 100%, 0px calc(100% - {c}px))"
+        )
+    return (
+        f"polygon({c}px 0px, 100% 0px, 100% calc(100% - {c}px), "
+        f"calc(100% - {c}px) 100%, 0px 100%, 0px {c}px)"
+    )
 
 
 def _build_deckled_perimeter(rng, amp: float, steps: int = 12) -> str:
@@ -134,13 +149,13 @@ def _build_deckled_perimeter(rng, amp: float, steps: int = 12) -> str:
     return _pts_to_clip_path(pts)
 
 
-def _build_stepped_ledge(amt: float) -> str:
-    s1 = clamp(amt * 0.7, 0.01, 0.05)
-    s2 = clamp(amt * 1.3, 0.02, 0.09)
-    return _pts_to_clip_path([
-        (0.0, 0.0), (1.0 - s2, 0.0), (1.0 - s2, s1), (1.0, s1),
-        (1.0, 1.0), (s2, 1.0), (s2, 1.0 - s1), (0.0, 1.0 - s1),
-    ])
+def _build_stepped_ledge_px(step_px: float) -> str:
+    s1 = round(clamp(step_px * 0.65, 3.0, 18.0), 1)
+    s2 = round(clamp(step_px * 1.35, 6.0, 34.0), 1)
+    return (
+        f"polygon(0px 0px, calc(100% - {s2}px) 0px, calc(100% - {s2}px) {s1}px, 100% {s1}px, "
+        f"100% 100%, {s2}px 100%, {s2}px calc(100% - {s1}px), 0px calc(100% - {s1}px))"
+    )
 
 
 def generate_geometry(
@@ -177,7 +192,12 @@ def generate_geometry(
             temperature=0.8 + div * 0.4,
         )
 
+        border_width_px = 0.0 if (family == "superellipse" and tact < 0.25) else round(1.0 + tact * 1.5, 1)
         contour_params: Dict[str, Any] = {"corners_mask": corners_mask}
+        clip_path_compact = None
+        clip_path_inner = None
+        coord_unit = "aspect_percent"
+
         if family == "superellipse":
             exp_n = round(rng.uniform(2.2, 4.2 + tact * 4.6), 2)
             clip_path = _build_superellipse(exp_n, corners_mask)
@@ -192,25 +212,53 @@ def generate_geometry(
             contour_params.update({"lame_exponent_n": exp_n, "wave_amp": amp, "phase_rad": [p1, p2]})
             radius_px = round(10.0 + (1.0 - tact) * 8.0, 1)
         elif family == "chamfer_slab":
-            amt = round(0.018 + tact * 0.042, 4)
-            clip_path = _build_chamfer_slab(amt)
-            contour_params["chamfer_pct"] = amt
+            chamfer_px = round(8.0 + tact * 10.0, 1)
+            compact_px = round(max(4.0, chamfer_px * 0.55), 1)
+            # Inset bevel length c_in = c - b * (2 - sqrt(2)) preserves uniform border thickness on 45-deg cuts
+            inner_px = round(max(2.0, chamfer_px - border_width_px * 0.586), 1)
+            clip_path = _build_chamfer_slab_px(chamfer_px, corners_mask)
+            clip_path_compact = _build_chamfer_slab_px(compact_px, corners_mask)
+            clip_path_inner = _build_chamfer_slab_px(inner_px, corners_mask)
+            contour_params.update({
+                "chamfer_px": chamfer_px,
+                "chamfer_px_compact": compact_px,
+                "chamfer_px_inner": inner_px,
+            })
+            coord_unit = "aspect_invariant_px"
             radius_px = 0.0
         elif family == "notched_housing":
-            amt = round(0.018 + tact * 0.045, 4)
+            notch_px = round(9.0 + tact * 11.0, 1)
+            compact_px = round(max(5.0, notch_px * 0.55), 1)
+            inner_px = round(max(2.0, notch_px - border_width_px * 0.586), 1)
             flip = rng.random() > 0.5
-            clip_path = _build_notched_housing(amt, flip)
-            contour_params.update({"notch_pct": amt, "flipped": flip})
-            radius_px = 2.0
+            clip_path = _build_notched_housing_px(notch_px, flip)
+            clip_path_compact = _build_notched_housing_px(compact_px, flip)
+            clip_path_inner = _build_notched_housing_px(inner_px, flip)
+            contour_params.update({
+                "notch_px": notch_px,
+                "notch_px_compact": compact_px,
+                "notch_px_inner": inner_px,
+                "flipped": flip,
+            })
+            coord_unit = "aspect_invariant_px"
+            radius_px = 0.0
         elif family == "deckled_perimeter":
             amp = round(0.004 + tact * 0.012, 4)
             clip_path = _build_deckled_perimeter(rng, amp)
             contour_params["erosion_amp"] = amp
             radius_px = 1.0
         else:  # stepped_ledge
-            amt = round(0.02 + tact * 0.045, 4)
-            clip_path = _build_stepped_ledge(amt)
-            contour_params["ledge_step_pct"] = amt
+            step_px = round(6.0 + tact * 9.0, 1)
+            compact_px = round(max(4.0, step_px * 0.6), 1)
+            inner_px = round(max(2.0, step_px - border_width_px), 1)
+            clip_path = _build_stepped_ledge_px(step_px)
+            clip_path_compact = _build_stepped_ledge_px(compact_px)
+            clip_path_inner = _build_stepped_ledge_px(inner_px)
+            contour_params.update({
+                "ledge_step_px": step_px,
+                "ledge_step_px_compact": compact_px,
+            })
+            coord_unit = "aspect_invariant_px"
             radius_px = 0.0
 
         # Layout & typographic intervals
@@ -228,19 +276,30 @@ def generate_geometry(
             round(1.0 - (split_a * 0.72 + split_a * 0.28 + 0.14), 3),
         ]
 
-        border_width_px = 0.0 if (family == "superellipse" and tact < 0.25) else round(1.0 + tact * 1.5, 1)
         whitespace_pct = round(clamp(28.0 + (1.0 - tact) * 20.0 + rng.uniform(-6.0, 8.0), 18.0, 56.0), 1)
+
+        css_payload: Dict[str, Any] = {
+            "coordinate_mode": coord_unit,
+            "clip_path": clip_path,
+            "border_radius_md": f"{radius_px:.0f}px",
+            "border_width": f"{border_width_px:.1f}px",
+            "border_technique": (
+                "Do NOT put CSS border or inset box-shadow on the same clipped element (clip-path slices off angled corners). "
+                "Wrap surface in an outer frame with background: var(--border-color); padding: var(--border-w); clip-path: var(--clip); "
+                "and clip the inner surface with clip_path_inner (or render an SVG polygon stroke with vector-effect='non-scaling-stroke')."
+            ),
+        }
+        if clip_path_compact is not None:
+            css_payload["clip_path_compact"] = clip_path_compact
+        if clip_path_inner is not None:
+            css_payload["clip_path_inner"] = clip_path_inner
 
         out_clusters.append({
             "cluster_id": idx + 1,
             "contour_family": family,
             "summary": family_desc,
             "parameters": contour_params,
-            "css": {
-                "clip_path": clip_path,
-                "border_radius_md": f"{radius_px:.0f}px",
-                "border_width": f"{border_width_px:.1f}px",
-            },
+            "css": css_payload,
             "proportions": {
                 "type_scale_name": scale_name,
                 "type_scale_ratio": tuned_ratio,
