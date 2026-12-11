@@ -1,0 +1,173 @@
+{
+  "names": {
+    "baseline_commons": {
+      "weight_range": [0.18, 0.34],
+      "items": {
+        "paul": 0.20,
+        "jacob": 0.22,
+        "john": 0.20,
+        "mary": 0.20,
+        "sarah": 0.24,
+        "david": 0.21,
+        "anna": 0.25,
+        "james": 0.21,
+        "clara": 0.28,
+        "thomas": 0.21,
+        "hannah": 0.25,
+        "daniel": 0.22,
+        "michael": 0.20,
+        "elizabeth": 0.22,
+        "rachel": 0.24,
+        "samuel": 0.23,
+        "grace": 0.27,
+        "emma": 0.28,
+        "lucas": 0.27,
+        "olivia": 0.29,
+        "marcus": 0.31,
+        "elena": 0.34,
+        "helen": 0.24,
+        "peter": 0.21,
+        "martha": 0.23,
+        "alice": 0.28,
+        "henry": 0.24,
+        "nora": 0.30
+      }
+    },
+    "genre_tropes": {
+      "weight_range": [0.55, 0.76],
+      "items": {
+        "raven": 0.68,
+        "blaze": 0.70,
+        "shadow": 0.74,
+        "storm": 0.66,
+        "luna": 0.72,
+        "nova": 0.73,
+        "ash": 0.60,
+        "rex": 0.56,
+        "drake": 0.65,
+        "aria": 0.68,
+        "orion": 0.69,
+        "phoenix": 0.72,
+        "wolf": 0.62,
+        "fang": 0.67,
+        "jade": 0.58,
+        "scarlet": 0.63,
+        "sable": 0.66,
+        "rowan": 0.59,
+        "iris": 0.55,
+        "aurora": 0.64,
+        "celeste": 0.62,
+        "merlin": 0.71,
+        "morgana": 0.70,
+        "obsidian": 0.75
+      }
+    },
+    "slop_attractors": {
+      "weight_range": [0.85, 0.99],
+      "items": {
+        "vance": 0.94,
+        "sterling": 0.94,
+        "elara": 0.97,
+        "kaelen": 0.97,
+        "kael": 0.94,
+        "thorne": 0.93,
+        "aether": 0.98,
+        "aethel": 0.92,
+        "lyra": 0.92,
+        "zephyr": 0.91,
+        "chronos": 0.90,
+        "lumina": 0.95,
+        "nexus": 0.96,
+        "vex": 0.95,
+        "nyx": 0.91,
+        "seraphina": 0.93,
+        "malakor": 0.94,
+        "valerius": 0.90,
+        "sylas": 0.89,
+        "isolde": 0.87,
+        "eryndor": 0.96,
+        "thalassa": 0.88,
+        "voss": 0.89,
+        "corvus": 0.90,
+        "alaric": 0.88,
+        "kaelith": 0.97,
+        "zephyra": 0.94,
+        "solaris": 0.89,
+        "vespera": 0.90,
+        "aelia": 0.91,
+        "draven": 0.94,
+        "kieran": 0.85,
+        "nyxia": 0.95,
+        "aegis": 0.89,
+        "echo": 0.88
+      }
+    }
+  },
+  "phrases": {
+    "genre_tropes": {
+      "items": {
+        "crystal ball": 0.74,
+        "glass orb": 0.72,
+        "fortune teller": 0.73,
+        "mystic cabinet": 0.71,
+        "carnival booth": 0.68,
+        "chosen one": 0.75,
+        "ancient prophecy": 0.74,
+        "lost memory": 0.68,
+        "four elements": 0.66,
+        "neon-lit": 0.74,
+        "cybernetic implant": 0.64,
+        "dark lord": 0.72,
+        "hidden kingdom": 0.65,
+        "forgotten temple": 0.67,
+        "star-crossed": 0.69,
+        "velvet curtain": 0.62,
+        "tarot deck": 0.56
+      }
+    },
+    "slop_attractors": {
+      "items": {
+        "rich tapestry": 0.96,
+        "tapestry of": 0.93,
+        "symphony of": 0.92,
+        "testament to": 0.91,
+        "quietly hummed": 0.95,
+        "softly hummed": 0.92,
+        "neon-soaked": 0.95,
+        "delve into": 0.94,
+        "ethereal glow": 0.93,
+        "dance of shadow": 0.93,
+        "echoes of": 0.87,
+        "breath hitched": 0.94,
+        "ozone and copper": 0.95,
+        "unspoken promise": 0.90,
+        "shimmering portal": 0.92,
+        "eldritch whisper": 0.92,
+        "canvas of": 0.88,
+        "weaver of": 0.89,
+        "beacon of hope": 0.91,
+        "whispered secrets": 0.89,
+        "kaleidoscope of": 0.90,
+        "moth to a flame": 0.88
+      }
+    }
+  },
+  "colors": {
+    "slop_attractors": {
+      "#6366f1": {"label": "Tailwind Indigo-500 default", "weight": 0.92},
+      "#8b5cf6": {"label": "AI Violet-500 default", "weight": 0.90},
+      "#a855f7": {"label": "SaaS Purple-500 glow", "weight": 0.90},
+      "#ec4899": {"label": "Cyberpunk Pink-500 pairing", "weight": 0.86},
+      "#00ffff": {"label": "Pure Neon Cyan", "weight": 0.88},
+      "#ff00ff": {"label": "Pure Neon Magenta", "weight": 0.89},
+      "#0f172a": {"label": "Slate-900 AI Dark Card default", "weight": 0.78},
+      "#1e293b": {"label": "Slate-800 AI Dark Surface default", "weight": 0.75}
+    },
+    "baseline_commons": {
+      "#3b82f6": {"label": "Standard Blue", "weight": 0.32},
+      "#ffffff": {"label": "Pure White", "weight": 0.25},
+      "#000000": {"label": "Pure Black", "weight": 0.25},
+      "#f3f4f6": {"label": "Neutral Cool Gray", "weight": 0.28}
+    }
+  }
+}
