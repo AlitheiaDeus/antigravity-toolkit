@@ -14,7 +14,7 @@ import sys
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from doc_ctl import TreeBuilder, GitIgnoreFilter, cmd_tree, cmd_links, cmd_verify
+from doc_ctl import TreeBuilder, GitIgnoreFilter, check_markdown, cmd_tree, cmd_links, cmd_verify, cmd_katex
 
 
 class TestDocCtl(unittest.TestCase):
@@ -155,6 +155,53 @@ Follow instructions below.
         # Duplicate match: should exit with code 1
         with self.assertRaises(SystemExit) as cm:
             cmd_verify(ArgsDuplicate())
+        self.assertEqual(cm.exception.code, 1)
+
+    def test_katex_and_image_linter(self):
+        """Test KaTeX delimiter/brace checks, image checks, and code-fence skipping."""
+        (self.root / "docs" / "ok.png").write_bytes(b"png")
+        good_md = self.root / "docs" / "good.md"
+        good_md.write_text(
+            "# Math\n"
+            "Inline $a + b = c$ and escaped \\$100.\n"
+            "![ok](ok.png)\n"
+            "$$\n\\frac{a}{b}\n$$\n"
+            "```markdown\n"
+            "Ignored $unbalanced { and ![missing](nope.png)\n"
+            "```\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(check_markdown(good_md), [])
+
+        class ArgsGood:
+            target = str(good_md)
+
+        cmd_katex(ArgsGood())
+
+        bad_md = self.root / "docs" / "bad.md"
+        bad_md.write_text(
+            "![][image79]\n"
+            "![missing](nope.png)\n"
+            "Bad $ a + b$ space and $unbalanced { $\n"
+            "Odd $ on its own line\n"
+            "Outside \\(x\\) escape\n"
+            "$$\n\\frac{a}{b\n$$\n",
+            encoding="utf-8",
+        )
+        issues = check_markdown(bad_md)
+        cats = {cat for _, cat, _ in issues}
+        self.assertIn("IMAGE_REF", cats)
+        self.assertIn("IMAGE_MISSING", cats)
+        self.assertIn("LATEX_SPACE", cats)
+        self.assertIn("LATEX_BRACE", cats)
+        self.assertIn("LATEX_DELIM", cats)
+        self.assertIn("LATEX_ESCAPE", cats)
+
+        class ArgsDir:
+            target = str(self.root / "docs")
+
+        with self.assertRaises(SystemExit) as cm:
+            cmd_katex(ArgsDir())
         self.assertEqual(cm.exception.code, 1)
 
 

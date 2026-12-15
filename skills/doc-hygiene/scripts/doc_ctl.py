@@ -7,6 +7,7 @@ Capabilities:
            Supports in-place doc replacement between <!-- TREE_START --> and <!-- TREE_END -->.
   2. links: Crawls Markdown files and verifies relative links resolve to existing files.
   3. verify: Pre-flight check verifying target strings exist and are unique before editing.
+  4. katex: Lints Markdown files for KaTeX/LaTeX delimiter/brace errors and broken image links.
 
 Compatible with Python 3.8+ (Zero external dependencies).
 """
@@ -289,6 +290,139 @@ def cmd_verify(args):
         sys.exit(1)
 
 
+def check_markdown(md_path: Path) -> List[Tuple[int, str, str]]:
+    """Lint a Markdown file for broken image links and KaTeX/LaTeX delimiter or brace errors."""
+    issues: List[Tuple[int, str, str]] = []
+    text = md_path.read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines()
+    base_dir = md_path.parent
+
+    in_code_fence = False
+    in_display_math = False
+    display_start_line = 0
+    display_buf: List[str] = []
+
+    for lineno, line in enumerate(lines, 1):
+        stripped = line.strip()
+
+        # Toggle fenced code blocks
+        if stripped.startswith("```"):
+            in_code_fence = not in_code_fence
+            continue
+        if in_code_fence:
+            continue
+
+        # Check unresolved reference-style image placeholders like ![][image79]
+        for m in re.finditer(r"!\[\]\[([^\]]+)\]", line):
+            issues.append((lineno, "IMAGE_REF", f"Unresolved image placeholder: {m.group(0)}"))
+
+        # Check local markdown image links ![alt](path)
+        for m in re.finditer(r"!\[[^\]]*\]\(([^)]+)\)", line):
+            target = m.group(1).strip().split()[0]
+            if not target.startswith(("http://", "https://", "data:")):
+                if not (base_dir / target).exists():
+                    issues.append((lineno, "IMAGE_MISSING", f"Missing image file: {target}"))
+
+        # Track $$ display math blocks
+        if stripped == "$$":
+            if not in_display_math:
+                in_display_math = True
+                display_start_line = lineno
+                display_buf = []
+            else:
+                in_display_math = False
+                block = "\n".join(display_buf)
+                if block.count("{") != block.count("}"):
+                    issues.append((display_start_line, "LATEX_BRACE", "Unbalanced { } in $$ display block"))
+                if "$" in block.replace(r"\$", ""):
+                    issues.append((display_start_line, "LATEX_NESTED", "Raw '$' inside $$ display block"))
+            continue
+
+        if in_display_math:
+            display_buf.append(line)
+            continue
+
+        # Check triple+ dollar signs
+        if "$$$" in line:
+            issues.append((lineno, "LATEX_DELIM", "Triple+ '$' found"))
+
+        # Check inline $$...$$ on a single line
+        for m in re.finditer(r"\$\$([^$\n]+?)\$\$", line):
+            inner = m.group(1)
+            if inner.count("{") != inner.count("}"):
+                issues.append((lineno, "LATEX_BRACE", f"Unbalanced {{ }} in inline $$: {inner[:40]}"))
+
+        # Remove $$...$$ and escaped \$ before checking single $...$
+        cleaned = re.sub(r"\$\$[^$\n]*?\$\$", "", line).replace(r"\$", "")
+        outside = re.sub(r"\$[^$\n]*?\$", "", cleaned)
+        for bad in (r"\(", r"\)", r"\[", r"\]"):
+            if bad in outside:
+                issues.append((lineno, "LATEX_ESCAPE", f"Escaped '{bad}' outside math triggers KaTeX"))
+
+        dollar_positions = [i for i, ch in enumerate(cleaned) if ch == "$"]
+        if len(dollar_positions) % 2 != 0:
+            issues.append((lineno, "LATEX_DELIM", f"Odd number of '$' ({len(dollar_positions)}) on line"))
+        else:
+            for idx in range(0, len(dollar_positions), 2):
+                s, e = dollar_positions[idx], dollar_positions[idx + 1]
+                inner = cleaned[s + 1 : e]
+                if not inner:
+                    issues.append((lineno, "LATEX_EMPTY", "Empty $ $ math span"))
+                elif inner[0].isspace() or inner[-1].isspace():
+                    issues.append((lineno, "LATEX_SPACE", f"Leading/trailing space in $: ${inner[:30]}$"))
+                if inner.count("{") != inner.count("}"):
+                    issues.append((lineno, "LATEX_BRACE", f"Unbalanced {{ }} in $: ${inner[:30]}$"))
+                if re.search(r"\\[<>\-=:]", inner):
+                    issues.append((lineno, "LATEX_CTRL", f"Invalid KaTeX escape in $: ${inner[:30]}$"))
+
+    if in_display_math:
+        issues.append((display_start_line, "LATEX_DELIM", "Unclosed $$ display math block"))
+
+    return issues
+
+
+def cmd_katex(args):
+    target = Path(args.target).resolve()
+    if not target.exists():
+        print(f"Error: Target '{target}' does not exist.", file=sys.stderr)
+        sys.exit(1)
+
+    if target.is_file():
+        md_files = [target]
+        base_root = target.parent
+    else:
+        base_root = target
+        gi_filter = GitIgnoreFilter(target)
+        md_files = []
+        for root, dirs, files in os.walk(target):
+            dirs[:] = [d for d in dirs if not gi_filter.is_ignored(Path(root) / d)]
+            for f in files:
+                p = Path(root) / f
+                if p.suffix.lower() == ".md" and not gi_filter.is_ignored(p):
+                    md_files.append(p)
+
+    all_issues: List[Tuple[Path, int, str, str]] = []
+    for doc in md_files:
+        for lineno, cat, msg in check_markdown(doc):
+            all_issues.append((doc, lineno, cat, msg))
+
+    print(f"=== Markdown KaTeX & Image Lint: {target.name} ===")
+    print(f"Scanned {len(md_files)} markdown file(s).")
+
+    if not all_issues:
+        print("[PASS] 0 KaTeX/image issues found!")
+        return
+
+    print(f"\n[FAIL] Found {len(all_issues)} issue(s):", file=sys.stderr)
+    for doc, lineno, cat, msg in all_issues:
+        try:
+            rel_doc = doc.relative_to(base_root)
+        except ValueError:
+            rel_doc = doc.name
+        print(f"  - {rel_doc}:{lineno} [{cat}] {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         try:
@@ -317,6 +451,10 @@ def main():
     p_verify.add_argument("file", help="File to inspect")
     p_verify.add_argument("--target", required=True, help="Exact string snippet to search for")
 
+    # 4. katex
+    p_katex = subparsers.add_parser("katex", help="Lint Markdown file(s) for KaTeX delimiter/brace errors and broken image links")
+    p_katex.add_argument("target", nargs="?", default=".", help="Markdown file or directory to lint (default: CWD)")
+
     args = parser.parse_args()
 
     if args.command == "tree":
@@ -325,6 +463,8 @@ def main():
         cmd_links(args)
     elif args.command == "verify":
         cmd_verify(args)
+    elif args.command == "katex":
+        cmd_katex(args)
 
 
 if __name__ == "__main__":

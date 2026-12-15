@@ -2,9 +2,10 @@
 name: doc-hygiene
 description: >-
   Maintain project documentation integrity, scan and update in-place directory trees between markers
-  (ASCII or Mermaid treeView-beta), verify relative markdown links, and validate edit targets before modifying files.
+  (ASCII or Mermaid treeView-beta), verify relative markdown links, lint KaTeX/LaTeX math and image links,
+  and validate edit targets before modifying files.
   Use when generating or updating repository structure trees in markdown files containing `<!-- TREE_START -->` markers,
-  checking for broken doc links, or verifying unique string matches before editing.
+  checking for broken doc links, linting KaTeX math delimiters, or verifying unique string matches before editing.
 ---
 
 # `doc-hygiene` - Documentation Integrity & Tree Controller
@@ -19,7 +20,8 @@ Reach for `doc-hygiene` when:
 1. **Generating or Refreshing Repository Trees**: Update directory structures in any markdown file that already contains `<!-- TREE_START -->` / `<!-- TREE_END -->` markers (do not inject trees into files that don't opt in with markers).
 2. **Interactive Visual Trees**: Render directory trees using native Mermaid `treeView-beta` syntax.
 3. **Auditing Relative Links**: Check `tasks/`, `docs/`, and `README.md` for broken relative file links before milestone releases.
-4. **Pre-Flight Edit Verification**: Verify that a multi-line code snippet exists and is unique before calling `edit_file`.
+4. **Linting KaTeX & Images**: Catch broken local images, unresolved `![][ref]` placeholders, and KaTeX/LaTeX delimiter or brace errors in Markdown files.
+5. **Pre-Flight Edit Verification**: Verify that a multi-line code snippet exists and is unique before calling `edit_file`.
 
 ---
 
@@ -63,6 +65,16 @@ python "$HOME/.gemini/config/skills/doc-hygiene/scripts/doc_ctl.py" links tasks/
 
 # Verify a target string is unique (1 match) before editing
 python "$HOME/.gemini/config/skills/doc-hygiene/scripts/doc_ctl.py" verify path/to/file.py --target "def calculate_crc("
+
+# -------------------------------------------------------------
+# 4. KATEX / LATEX & IMAGE LINTER
+# -------------------------------------------------------------
+
+# Lint a single Markdown file for KaTeX delimiter/brace errors and broken images
+python "$HOME/.gemini/config/skills/doc-hygiene/scripts/doc_ctl.py" katex docs/spec.md
+
+# Lint all Markdown files in a directory (respects .gitignore)
+python "$HOME/.gemini/config/skills/doc-hygiene/scripts/doc_ctl.py" katex docs/
 ```
 
 ---
